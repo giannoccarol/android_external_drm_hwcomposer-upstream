@@ -398,6 +398,9 @@ ndk::ScopedAStatus ComposerClient::getDisplayCapabilities(
   if (display->HasBacklight()) {
     caps->emplace_back(DisplayCapability::BRIGHTNESS);
   }
+  if (display->IsDozeSupported()) {
+    caps->emplace_back(DisplayCapability::DOZE);
+  }
   return ndk::ScopedAStatus::ok();
 }
 
