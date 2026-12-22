@@ -335,6 +335,7 @@ class HwcDisplay : public ICompositorDisplay {
   bool IsDozeSupported() const;
   bool IsDozeSuspendSupported() const;
   bool IsSuspendSupported() const;
+  void SetPanelDozeMode(bool doze);
 
   void InitUseColorPipeline();
   void InitWcgSupported();
@@ -425,6 +426,7 @@ class HwcDisplay : public ICompositorDisplay {
 
   std::unique_ptr<VSyncWorker> vsync_worker_;
   bool vsync_event_en_{};
+  bool panel_doze_mode_{};
 
   const DisplayHandle handle_;
   bool is_virtual_;

@@ -20,9 +20,11 @@
 
 #include <cutils/trace.h>
 #include <drm/drm_mode.h>
+#include <fcntl.h>
 #include <linux/time.h>
 #include <sys/stat.h>
 #include <ui/GraphicTypes.h>
+#include <unistd.h>
 #include <utils/Trace.h>
 #include <xf86drmMode.h>
 
@@ -686,6 +688,21 @@ bool HwcDisplay::IsSuspendSupported() const {
   return GetPipe().device->GetBackend().SupportsSuspend();
 }
 
+void HwcDisplay::SetPanelDozeMode(bool doze) {
+  const std::string path = Properties::DozeModePath();
+  if (path.empty() || doze == panel_doze_mode_) {
+    return;
+  }
+
+  auto fd = MakeUniqueFd(open(path.c_str(), O_WRONLY | O_CLOEXEC));
+  if (!fd || write(*fd, doze ? "1" : "0", 1) != 1) {
+    ALOGE("Failed to %s the low power mode of the panel: %s",
+          doze ? "enter" : "leave", strerror(errno));
+    return;
+  }
+  panel_doze_mode_ = doze;
+}
+
 HwcDisplay::Error HwcDisplay::SetPowerMode(PowerMode mode) {
   // Check support before headless because VTS expects headless mode to not
   // support these.
@@ -703,6 +720,12 @@ HwcDisplay::Error HwcDisplay::SetPowerMode(PowerMode mode) {
     return HwcDisplay::Error::kNone;
   }
   bool enabled = mode != PowerMode::kOff;
+
+  // The panel driver applies it now or, if the panel is off, when it comes on.
+  if (enabled && handle_ == kPrimaryDisplay) {
+    SetPanelDozeMode(mode == PowerMode::kDoze ||
+                     mode == PowerMode::kDozeSuspend);
+  }
 
   // If the request is to enable the display, the CRTC is not active, and an
   // active config is set, try to reconfigure the pipeline with SetConfig.

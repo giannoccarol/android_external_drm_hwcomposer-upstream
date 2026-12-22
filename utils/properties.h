@@ -74,6 +74,12 @@ class Properties {
   static auto GetEdidOverridePath(std::string conn) -> std::string;
   static auto GetPortOverride(std::string conn) -> long;
   static auto GetPrimaryDisplay() -> std::string;
+
+  /**
+   * File of the panel driver that takes 1 for its low power mode and 0 for the
+   * normal one. When set, the always-on display (doze) is supported.
+   */
+  static auto DozeModePath() -> std::string;
 };
 
 }  // namespace android::drm_hwcomposer

@@ -44,6 +44,9 @@ class GenericBackend : public Backend {
 
   std::unique_ptr<AtomicCommitSink> CreateAtomicCommitSink() override;
 
+  bool SupportsDoze() const override;
+  bool SupportsDozeSuspend() const override;
+
  protected:
   // Create a new GenericCompositionPlanner. Subclasses can override
   // this to create different composition planners while using the default logic

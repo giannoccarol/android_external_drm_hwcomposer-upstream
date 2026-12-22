@@ -77,6 +77,14 @@ std::unique_ptr<AtomicCommitSink> GenericBackend::CreateAtomicCommitSink() {
   return std::make_unique<DrmAtomicCommitSink>();
 }
 
+bool GenericBackend::SupportsDoze() const {
+  return !Properties::DozeModePath().empty();
+}
+
+bool GenericBackend::SupportsDozeSuspend() const {
+  return SupportsDoze();
+}
+
 // NOLINTNEXTLINE(cert-err58-cpp)
 const BackendManager::RegisterBackend<GenericBackend> kRegisterGeneric(
     "generic");

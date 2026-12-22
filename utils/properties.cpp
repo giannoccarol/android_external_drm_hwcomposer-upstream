@@ -348,4 +348,10 @@ auto Properties::GetPrimaryDisplay() -> std::string {
   return {disp};
 }
 
+auto Properties::DozeModePath() -> std::string {
+  char path[PROPERTY_VALUE_MAX];
+  property_get("ro.vendor.hwc.drm.doze_mode_path", path, "");
+  return {path};
+}
+
 }  // namespace android::drm_hwcomposer
