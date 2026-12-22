@@ -23,6 +23,8 @@
 #include <type_traits>
 #include <vector>
 
+#include "compositor/DisplayInfo.h"
+
 namespace android::drm_hwcomposer {
 
 enum class CompositionType;
@@ -102,18 +104,27 @@ class CompositionPlanner {
   static ValidatedComposition GetFlattenedComposition(
       const std::vector<const HwcLayer*>& layers, FlattenReason flatten_reason);
 
-  // Returns whether any two layers in |layers| have different colorspaces.
+  // Returns whether any two layers in |layers| have different colorspaces. A
+  // layer without one is sRGB for Android, which shares its primaries with
+  // BT.709.
   template <typename Container>
   static bool LayersUseDifferentColorspaces(const Container& layers) {
     if (layers.empty()) {
       return false;
     }
 
-    auto get_colorspace = [](const auto& item) {
+    auto normalize = [](auto colorspace) {
+      if (colorspace == HwcColorspace::kDefault) {
+        return decltype(colorspace){HwcColorspace::kBt709};
+      }
+      return colorspace;
+    };
+
+    auto get_colorspace = [&](const auto& item) {
       if constexpr (std::is_pointer_v<std::decay_t<decltype(item)>>) {
-        return item->GetLayerData().colorspace;
+        return normalize(item->GetLayerData().colorspace);
       } else {
-        return item.layer->GetLayerData().colorspace;
+        return normalize(item.layer->GetLayerData().colorspace);
       }
     };
 
