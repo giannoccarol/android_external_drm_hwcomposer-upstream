@@ -15,6 +15,7 @@
  */
 
 #undef NDEBUG /* Required for assert to work */
+#define LOG_NDEBUG 1 /* It follows NDEBUG: ALOGV would log every frame */
 
 #define ATRACE_TAG ATRACE_TAG_GRAPHICS
 
