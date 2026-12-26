@@ -23,6 +23,7 @@
 #include <utility>
 #include <vector>
 
+#include "bufferinfo/BufferInfoGetter.h"
 #include "compositor/CompositionPlanner.h"
 #include "compositor/FlatteningController.h"
 #include "compositor/ICompositorDisplay.h"
@@ -46,6 +47,22 @@ const HwcLayer* GetCursorLayer(const std::vector<const HwcLayer*>& layers) {
     return nullptr;
   }
   return *it;
+}
+
+bool IsTurnedLayer(const HwcLayer* layer, bool rgb) {
+  const auto& data = layer->GetLayerData();
+  return data.pi.transform.rotate90 && data.bi &&
+         BufferInfoGetter::IsDrmFormatRgb(data.bi->format) == rgb;
+}
+
+// To turn a layer by 90 degrees the display controller goes through memory, one
+// layer after the other. It is worth it for a video, and for the windows around
+// it: if one of them were left to the GPU, the video would wait for the GPU
+// each time that window changes. Windows alone stay with the GPU.
+bool HasTurnedVideo(const std::vector<const HwcLayer*>& layers) {
+  return std::any_of(layers.begin(), layers.end(), [](auto* layer) {
+    return IsTurnedLayer(layer, /*rgb=*/false);
+  });
 }
 
 }  // namespace
@@ -74,11 +91,12 @@ auto GenericCompositionPlanner::ValidateDisplay(
             .short_circuited = false};
   }
 
+  bool turn_windows = HasTurnedVideo(layers);
   bool use_cursor_plane = false;
   const auto* cursor_layer = GetCursorLayer(layers);
   const auto cursor_plane = display->GetCursorPlane();
   if (cursor_layer != nullptr && cursor_plane != nullptr &&
-      !IsClientLayer(display, cursor_layer) &&
+      !IsClientLayer(display, cursor_layer, turn_windows) &&
       cursor_plane->Get()->IsValidForLayer(&cursor_layer->GetLayerData()) &&
       // TODO: Add a check for cursor plane color transform support.
       !display->CursorPlaneNeedsColorPipeline(*cursor_layer)) {
@@ -116,8 +134,17 @@ auto GenericCompositionPlanner::ValidateDisplay(
 
   // Initial composition attempt.
   std::tie(client_start, client_size) = GetClientLayers(display, layers,
-                                                        use_cursor_plane);
+                                                        use_cursor_plane,
+                                                        turn_windows);
   bool success = validate_and_test();
+
+  // Turned windows fallback: leave them to the GPU, and only them.
+  if (!success && turn_windows) {
+    std::tie(client_start,
+             client_size) = GetClientLayers(display, layers, use_cursor_plane,
+                                            /*turn_windows=*/false);
+    success = validate_and_test();
+  }
 
   // Cursor fallback: convert all non-cursor layers to client composition and
   // reattempt. (Cursor layer is preserved as _either_ cursor _or_ device
@@ -151,12 +178,13 @@ auto GenericCompositionPlanner::ValidateDisplay(
 
 std::tuple<size_t, size_t> GenericCompositionPlanner::GetClientLayers(
     const ICompositorDisplay* display,
-    const std::vector<const HwcLayer*>& layers, bool use_cursor_plane) {
+    const std::vector<const HwcLayer*>& layers, bool use_cursor_plane,
+    bool turn_windows) {
   size_t client_start = 0;
   size_t client_size = 0;
 
   for (size_t z_order = 0; z_order < layers.size(); ++z_order) {
-    if (IsClientLayer(display, layers[z_order])) {
+    if (IsClientLayer(display, layers[z_order], turn_windows)) {
       if (client_size == 0) {
         client_start = z_order;
       }
@@ -169,9 +197,11 @@ std::tuple<size_t, size_t> GenericCompositionPlanner::GetClientLayers(
 }
 
 bool GenericCompositionPlanner::IsClientLayer(const ICompositorDisplay* display,
-                                              const HwcLayer* layer) {
+                                              const HwcLayer* layer,
+                                              bool turn_windows) {
   return !HardwareSupportsLayerType(layer->GetSfType()) ||
          !layer->IsLayerUsableAsDevice() || display->CtmByGpu() ||
+         (IsTurnedLayer(layer, /*rgb=*/true) && !turn_windows) ||
          (layer->GetLayerData().pi.RequireScalingOrPhasing() &&
           display->ForcedScalingWithGpu());
 }

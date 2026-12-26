@@ -38,9 +38,10 @@ class GenericCompositionPlanner : public CompositionPlanner {
  private:
   static std::tuple<size_t, size_t> GetClientLayers(
       const ICompositorDisplay* display,
-      const std::vector<const HwcLayer*>& layers, bool use_cursor_plane);
+      const std::vector<const HwcLayer*>& layers, bool use_cursor_plane,
+      bool turn_windows);
   static bool IsClientLayer(const ICompositorDisplay* display,
-                            const HwcLayer* layer);
+                            const HwcLayer* layer, bool turn_windows);
 
   static CompositionTypeMap GetCompositionTypes(
       const std::vector<const HwcLayer*>& layers, size_t client_first_z,
