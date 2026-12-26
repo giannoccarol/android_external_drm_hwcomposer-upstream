@@ -231,6 +231,13 @@ bool DrmAtomicStateManager::SetCtmIfNeeded(const AtomicCommitArgs &args,
     return true;
   }
 
+  // Without a degamma LUT the pixels are not linear, and the gamuts cannot be
+  // mapped: only a matrix that was asked for is applied.
+  const bool linear = static_cast<bool>(crtc->GetDegammaLutProperty());
+  if (!linear && args.color_matrix == GetIdentityCtmPtr()) {
+    return crtc->GetCtmProperty().AtomicSet(*request.property_set, 0);
+  }
+
   HwcColorspace colorspace = HwcColorspace::kDefault;
   if (!args.composition || args.composition->plan.empty()) {
     ALOGW(
@@ -242,10 +249,13 @@ bool DrmAtomicStateManager::SetCtmIfNeeded(const AtomicCommitArgs &args,
     // layer's colorspace for the entire CRTC.
     colorspace = args.composition->plan.front().layer.colorspace;
   }
-  auto drm_color_matrix = ColorUtil::GamutAdjustIfNeeded<
-      drm_color_ctm>(colorspace,
-                     args.colorspace.value_or(HwcColorspace::kDefault),
-                     args.color_matrix, color_transform_map_);
+  auto drm_color_matrix =
+      linear ? ColorUtil::GamutAdjustIfNeeded<
+                   drm_color_ctm>(colorspace,
+                                  args.colorspace.value_or(
+                                      HwcColorspace::kDefault),
+                                  args.color_matrix, color_transform_map_)
+             : ColorUtil::ToColorTransform3x3(args.color_matrix);
 
   DrmModeUserPropertyBlobUnique ctm_blob;
   if (drm_color_matrix) {

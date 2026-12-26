@@ -164,8 +164,13 @@ void HwcDisplay::SetColorTransformMatrix(
   } else {
     client_ctm_has_offset_ = TransformHasOffsetValue(
         color_transform_matrix.data());
+    // The matrix is made for encoded pixels: these are what the CTM of a CRTC
+    // gets when there is no degamma LUT before it.
+    const bool linear = UseColorPipeline() ||
+                        GetPipe().crtc->Get()->GetDegammaLutProperty();
     client_color_matrix_ = std::make_shared<HalColorTransformMatrix>(
-        ColorUtil::ToLinearCtm(color_transform_matrix, color_mode_));
+        linear ? ColorUtil::ToLinearCtm(color_transform_matrix, color_mode_)
+               : color_transform_matrix);
   }
 
   UpdateColorTransformMatrix();
