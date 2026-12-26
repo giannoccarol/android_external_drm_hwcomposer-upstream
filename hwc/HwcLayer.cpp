@@ -19,6 +19,7 @@
 #include <cstdint>
 
 #include "bufferinfo/BufferInfo.h"
+#include "bufferinfo/BufferInfoGetter.h"
 #include "compositor/DisplayInfo.h"
 #include "compositor/ICompositorDisplay.h"
 #include "compositor/LayerData.h"
@@ -99,11 +100,26 @@ void HwcLayer::PopulateLayerData() {
   if (colorspace_ != HwcColorspace::kDefault) {
     layer_data_.colorspace = colorspace_;
   }
-  if (color_encoding_ != BufferColorEncoding::kUndefined) {
-    layer_data_.bi->color_encoding = color_encoding_;
+  auto color_encoding = color_encoding_;
+  auto sample_range = sample_range_;
+  if (!BufferInfoGetter::IsDrmFormatRgb(layer_data_.bi->format)) {
+    // SurfaceFlinger gives sRGB to the buffers that came without a data space,
+    // like the preview of the camera. That says nothing about the encoding of a
+    // YUV buffer: take it for what the GPU takes it, or the same layer changes
+    // colours with who composes it. The planes would keep the last encoding.
+    const bool unknown = transfer_func_ == TransferFunction::kSrgb;
+    if (unknown || color_encoding == BufferColorEncoding::kUndefined) {
+      color_encoding = BufferColorEncoding::kItuRec601;
+    }
+    if (unknown || sample_range == BufferSampleRange::kUndefined) {
+      sample_range = BufferSampleRange::kLimitedRange;
+    }
   }
-  if (sample_range_ != BufferSampleRange::kUndefined) {
-    layer_data_.bi->sample_range = sample_range_;
+  if (color_encoding != BufferColorEncoding::kUndefined) {
+    layer_data_.bi->color_encoding = color_encoding;
+  }
+  if (sample_range != BufferSampleRange::kUndefined) {
+    layer_data_.bi->sample_range = sample_range;
   }
   if (transfer_func_ != TransferFunction::kUnknown) {
     layer_data_.transfer_func = transfer_func_;
