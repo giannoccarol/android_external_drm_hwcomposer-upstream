@@ -39,7 +39,7 @@ class GenericCompositionPlanner : public CompositionPlanner {
   static std::tuple<size_t, size_t> GetClientLayers(
       const ICompositorDisplay* display,
       const std::vector<const HwcLayer*>& layers, bool use_cursor_plane,
-      bool turn_windows);
+      bool turn_windows, size_t max_planes);
   static bool IsClientLayer(const ICompositorDisplay* display,
                             const HwcLayer* layer, bool turn_windows);
 
@@ -50,9 +50,16 @@ class GenericCompositionPlanner : public CompositionPlanner {
   static uint32_t CalcPixOps(const std::vector<const HwcLayer*>& layers,
                              size_t first_z, size_t size);
   static std::tuple<size_t, size_t> GetExtraClientRange(
-      const ICompositorDisplay* display,
       const std::vector<const HwcLayer*>& layers, size_t client_start,
-      size_t client_size, bool use_cursor_plane);
+      size_t client_size, bool use_cursor_plane, size_t max_planes);
+
+  // A display controller can have more planes than it blends at once: the
+  // last stack that was refused with all of them, how many it took, and for
+  // how many more frames to start from there.
+  static constexpr int kLimitedFrames = 120;
+  std::vector<const HwcLayer*> limited_layers_;
+  size_t limited_planes_ = 0;
+  int limited_frames_ = 0;
 };
 
 }  // namespace android::drm_hwcomposer

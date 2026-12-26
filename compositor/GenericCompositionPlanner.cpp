@@ -133,17 +133,44 @@ auto GenericCompositionPlanner::ValidateDisplay(
   };
 
   // Initial composition attempt.
+  size_t max_planes = display->GetNumAvailablePlanes();
+  if (limited_frames_ > 0 && layers == limited_layers_) {
+    --limited_frames_;
+    max_planes = std::min(max_planes, limited_planes_);
+  }
   std::tie(client_start, client_size) = GetClientLayers(display, layers,
                                                         use_cursor_plane,
-                                                        turn_windows);
+                                                        turn_windows,
+                                                        max_planes);
   bool success = validate_and_test();
 
   // Turned windows fallback: leave them to the GPU, and only them.
   if (!success && turn_windows) {
-    std::tie(client_start,
-             client_size) = GetClientLayers(display, layers, use_cursor_plane,
-                                            /*turn_windows=*/false);
+    turn_windows = false;
+    std::tie(client_start, client_size) = GetClientLayers(display, layers,
+                                                          use_cursor_plane,
+                                                          turn_windows,
+                                                          max_planes);
     success = validate_and_test();
+  }
+
+  // Blending fallback: hand over the cheapest layers one plane at a time,
+  // before the GPU gets them all.
+  if (!success) {
+    const size_t used_planes = layers.size() - client_size +
+                               (client_size != 0 ? 1 : 0);
+    max_planes = std::min(max_planes, used_planes);
+    while (!success && max_planes > 2) {
+      --max_planes;
+      std::tie(client_start, client_size) = GetClientLayers(display, layers,
+                                                            use_cursor_plane,
+                                                            turn_windows,
+                                                            max_planes);
+      success = validate_and_test();
+    }
+    limited_layers_ = layers;
+    limited_planes_ = max_planes;
+    limited_frames_ = success ? kLimitedFrames : 0;
   }
 
   // Cursor fallback: convert all non-cursor layers to client composition and
@@ -179,7 +206,7 @@ auto GenericCompositionPlanner::ValidateDisplay(
 std::tuple<size_t, size_t> GenericCompositionPlanner::GetClientLayers(
     const ICompositorDisplay* display,
     const std::vector<const HwcLayer*>& layers, bool use_cursor_plane,
-    bool turn_windows) {
+    bool turn_windows, size_t max_planes) {
   size_t client_start = 0;
   size_t client_size = 0;
 
@@ -192,8 +219,8 @@ std::tuple<size_t, size_t> GenericCompositionPlanner::GetClientLayers(
     }
   }
 
-  return GetExtraClientRange(display, layers, client_start, client_size,
-                             use_cursor_plane);
+  return GetExtraClientRange(layers, client_start, client_size,
+                             use_cursor_plane, max_planes);
 }
 
 bool GenericCompositionPlanner::IsClientLayer(const ICompositorDisplay* display,
@@ -242,10 +269,9 @@ auto GenericCompositionPlanner::GetCompositionTypes(
 }
 
 std::tuple<size_t, size_t> GenericCompositionPlanner::GetExtraClientRange(
-    const ICompositorDisplay* display,
     const std::vector<const HwcLayer*>& layers, size_t client_start,
-    size_t client_size, bool use_cursor_plane) {
-  size_t avail_planes = display->GetNumAvailablePlanes();
+    size_t client_size, bool use_cursor_plane, size_t max_planes) {
+  size_t avail_planes = max_planes;
   size_t layers_size = layers.size();
 
   // Cursor plane is not counted among |avail_planes|, so the cursor layer
