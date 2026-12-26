@@ -322,13 +322,11 @@ bool DrmPlane::IsCrtcSupported(const DrmCrtc &crtc) const {
 
 static uint64_t ToDrmRotation(LayerTransform transform) {
   /* DRM/KMS uses counter-clockwise rotations, while HWC API uses
-   * clockwise. That's why 90 and 270 are swapped here.
+   * clockwise. That's why 90 and 270 are swapped here. The kernel takes one
+   * rotation at a time, ROTATE_0 included.
    */
-  uint64_t rotation = DRM_MODE_ROTATE_0;
-
-  if (transform.rotate90) {
-    rotation |= DRM_MODE_ROTATE_270;
-  }
+  uint64_t rotation = transform.rotate90 ? DRM_MODE_ROTATE_270
+                                         : DRM_MODE_ROTATE_0;
 
   if (transform.hflip) {
     rotation |= DRM_MODE_REFLECT_X;
